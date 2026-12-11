@@ -1,0 +1,17 @@
+[project]
+name = "easycart-backend"
+version = "0.1.0"
+description = "EasyCart REST API (FastAPI + SQLAlchemy + SQLite)"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

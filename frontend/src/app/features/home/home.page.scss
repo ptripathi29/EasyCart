@@ -1,0 +1,17 @@
+.status {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: #f3f4f6;
+  font-size: 0.875rem;
+
+  &[data-state='online'] {
+    background: #dcfce7;
+    color: #166534;
+  }
+
+  &[data-state='offline'] {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+}
