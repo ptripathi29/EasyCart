@@ -6,13 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
 from app.core.config import get_settings
-from app.db.session import init_db
+from app.db.session import dispose_engine
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    init_db()
+    # Schema is managed by Alembic migrations (alembic upgrade head), not created here.
     yield
+    dispose_engine()
 
 
 def create_app() -> FastAPI:

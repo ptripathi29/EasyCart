@@ -1,50 +1,49 @@
 from collections.abc import Iterator
+from functools import lru_cache
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from app.core.config import get_settings
-
-
-def build_engine(database_url: str, echo: bool = False) -> Engine:
-    """Create an engine. SQLite gets thread-safety and foreign-key enforcement settings."""
-    is_sqlite = database_url.startswith("sqlite")
-    kwargs: dict = {"echo": echo}
-
-    if is_sqlite:
-        kwargs["connect_args"] = {"check_same_thread": False}
-        if database_url in ("sqlite://", "sqlite:///:memory:"):
-            # A single shared connection keeps an in-memory database alive across sessions.
-            kwargs["poolclass"] = StaticPool
-
-    engine = create_engine(database_url, **kwargs)
-
-    if is_sqlite:
-
-        @event.listens_for(engine, "connect")
-        def _enable_sqlite_foreign_keys(dbapi_connection, _record) -> None:
-            cursor = dbapi_connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.close()
-
-    return engine
+from app.core.config import Settings, get_settings
 
 
-_settings = get_settings()
-engine = build_engine(_settings.database_url, _settings.database_echo)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+def build_engine(url: str, settings: Settings) -> Engine:
+    """Create a pooled MySQL engine.
+
+    - pool_pre_ping: transparently replaces connections MySQL has dropped.
+    - pool_recycle: retires connections before the server's wait_timeout closes them.
+    SQLAlchemy masks the password when rendering the URL (repr, logs), so it stays out of output.
+    """
+    return create_engine(
+        url,
+        echo=settings.database_echo,
+        pool_size=settings.database_pool_size,
+        max_overflow=settings.database_max_overflow,
+        pool_timeout=settings.database_pool_timeout,
+        pool_recycle=settings.database_pool_recycle,
+        pool_pre_ping=True,
+    )
+
+
+@lru_cache
+def get_engine() -> Engine:
+    """Application engine for the development/production database (created lazily)."""
+    settings = get_settings()
+    return build_engine(settings.database_url.get_secret_value(), settings)
+
+
+@lru_cache
+def get_session_factory() -> sessionmaker[Session]:
+    return sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
 
 
 def get_db() -> Iterator[Session]:
     """FastAPI dependency yielding a request-scoped session."""
-    with SessionLocal() as session:
+    with get_session_factory()() as session:
         yield session
 
 
-def init_db() -> None:
-    """Create tables for all registered models (there are none yet in Phase 1)."""
-    from app import models  # noqa: F401  (registers models on Base.metadata)
-    from app.db.base import Base
-
-    Base.metadata.create_all(bind=engine)
+def dispose_engine() -> None:
+    """Close pooled connections (called on application shutdown)."""
+    if get_engine.cache_info().currsize:
+        get_engine().dispose()

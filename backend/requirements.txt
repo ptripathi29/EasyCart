@@ -1,4 +1,8 @@
 fastapi==0.167.0
 uvicorn[standard]==0.56.0
 SQLAlchemy==2.1.10
+PyMySQL==1.2.4
+# Required by PyMySQL for MySQL 8's default caching_sha2_password authentication.
+cryptography==51.0.1
+alembic==1.20.1
 pydantic-settings==2.16.4

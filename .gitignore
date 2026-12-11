@@ -1,6 +1,7 @@
 # Environment files (keep *.example)
 .env
 .env.*
+*.env
 !.env.example
 
 # Python virtual environments and caches
@@ -12,12 +13,6 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
-
-# Database files
-*.db
-*.db-journal
-*.sqlite
-*.sqlite3
 
 # Node
 node_modules/
