@@ -1,0 +1,145 @@
+<section class="order-confirmation-page" aria-labelledby="order-page-heading">
+  <header class="order-confirmation-page__header">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a routerLink="/">Home</a>
+      <span class="breadcrumb__sep" aria-hidden="true">/</span>
+      <span aria-current="page">Order Confirmation</span>
+    </nav>
+    @if (detail(); as state) {
+      @if (state.status === 'ok') {
+        <h1 id="order-page-heading" class="ec-sr-only">Order Confirmation</h1>
+      } @else if (state.status === 'notfound') {
+        <h1 id="order-page-heading">Order not found</h1>
+      } @else if (state.status === 'error') {
+        <h1 id="order-page-heading">Could not load order</h1>
+      } @else {
+        <h1 id="order-page-heading" class="ec-sr-only">Order Confirmation</h1>
+      }
+    }
+  </header>
+
+  @if (detail(); as state) {
+    @switch (state.status) {
+      @case ('loading') {
+        <div class="order-skeleton" aria-busy="true">
+          <p class="ec-sr-only" role="status">Loading order…</p>
+          <div class="order-skeleton__header" aria-hidden="true">
+            <div class="skeleton-block skeleton-block--eyebrow"></div>
+            <div class="skeleton-block skeleton-block--title"></div>
+            <div class="skeleton-block skeleton-block--line skeleton-block--mid"></div>
+          </div>
+          <div class="order-panel order-panel--skeleton" aria-hidden="true">
+            <div class="skeleton-block skeleton-block--line skeleton-block--short"></div>
+            <ul class="order-lines">
+              @for (line of skeletonLines; track line) {
+                <li class="order-line order-line--skeleton">
+                  <div class="order-line__copy">
+                    <div class="skeleton-block skeleton-block--line"></div>
+                    <div class="skeleton-block skeleton-block--line skeleton-block--short"></div>
+                  </div>
+                  <div class="skeleton-block skeleton-block--price"></div>
+                </li>
+              }
+            </ul>
+          </div>
+        </div>
+      }
+      @case ('notfound') {
+        <section class="order-state ec-stack" role="status">
+          <p class="ec-muted">
+            {{ state.message }}. Check the reference in your link or return to the catalogue.
+          </p>
+          <a routerLink="/products" class="ec-btn ec-btn--primary">Continue shopping</a>
+          <a routerLink="/" class="ec-btn ec-btn--ghost">Back home</a>
+        </section>
+      }
+      @case ('error') {
+        <section class="order-state order-state--error ec-stack" role="alert">
+          <p class="ec-banner ec-banner--error">{{ state.message }}</p>
+          <p class="ec-muted">
+            We could not confirm your order details. Your order may still exist — try again or
+            continue shopping with your saved reference.
+          </p>
+          <div class="ec-cluster">
+            <button type="button" class="ec-btn ec-btn--primary" (click)="retryLoad()">
+              Retry
+            </button>
+            <a routerLink="/products" class="ec-btn ec-btn--secondary">Continue shopping</a>
+            <a routerLink="/" class="ec-btn ec-btn--ghost">Back home</a>
+          </div>
+        </section>
+      }
+      @case ('ok') {
+        <section class="order-page" aria-labelledby="order-heading">
+          <header class="order-page__hero ec-stack">
+            <p class="order-page__eyebrow">Order placed successfully</p>
+            <h2 id="order-heading" class="order-page__reference">{{ state.order.reference }}</h2>
+            <p class="order-page__save-note">
+              Save this order reference — you will need it to look up this order again. No
+              confirmation email is sent in this demo checkout.
+            </p>
+            <p class="ec-muted order-page__privacy">
+              For privacy, customer and shipping details are not shown on this page.
+            </p>
+            <dl class="order-meta">
+              <div>
+                <dt>Placed on</dt>
+                <dd>
+                  <time [attr.datetime]="state.order.created_at">{{
+                    formatOrderDate(state.order.created_at)
+                  }}</time>
+                </dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>
+                  <span
+                    class="order-status-chip"
+                    [class.order-status-chip--confirmed]="state.order.status === 'confirmed'"
+                    [attr.aria-label]="'Status: ' + state.order.status"
+                  >
+                    {{ formatStatusLabel(state.order.status) }}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+          </header>
+
+          <div class="order-panel">
+            <h3 class="order-panel__title">Items</h3>
+            <ul class="order-lines">
+              @for (item of state.order.items; track item.product_id) {
+                <li class="order-line">
+                  <div class="order-line__copy">
+                    <p class="order-line__name">{{ item.product_name }}</p>
+                    <p class="ec-muted">
+                      {{ item.quantity }} × {{ formatInr(item.unit_price) }}
+                    </p>
+                  </div>
+                  <p class="ec-price order-line__total">{{ formatInr(item.line_total) }}</p>
+                </li>
+              }
+            </ul>
+
+            <dl class="order-total">
+              <div>
+                <dt>Items</dt>
+                <dd>{{ state.order.total_quantity }}</dd>
+              </div>
+              <div class="order-total__row">
+                <dt>Total</dt>
+                <dd class="ec-price">{{ formatInr(state.order.total_amount) }}</dd>
+              </div>
+            </dl>
+            <p class="ec-muted order-currency">Currency: {{ state.order.currency }}</p>
+          </div>
+
+          <div class="ec-cluster order-page__actions">
+            <a routerLink="/products" class="ec-btn ec-btn--primary">Continue shopping</a>
+            <a routerLink="/" class="ec-btn ec-btn--ghost">Back home</a>
+          </div>
+        </section>
+      }
+    }
+  }
+</section>
