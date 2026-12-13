@@ -5,9 +5,11 @@ A small e-commerce application built for a technical assignment.
 - **Frontend:** Angular (latest stable, standalone components and signals), in `frontend/`
 - **Backend:** Python FastAPI + SQLAlchemy 2.x + PyMySQL, with Alembic migrations, in `backend/`
 - **Database:** MySQL 8.4 (`easycart_db` for development, `easycart_test_db` for automated tests)
-- **Tests:** pytest (backend), Angular unit tests with Vitest (frontend), Playwright E2E (planned)
+- **Tests:** pytest (backend) and Angular unit tests with Vitest (frontend). Playwright browser E2E is **optional and not yet committed** — it is not a required clone step.
 
-> Status: **Phase 1 (project foundation)**. The repo contains the project skeleton, a health-check API, migrations and test setup only. No shopping features are implemented yet.
+> **Status:** Guest storefront plus REST APIs for catalogue, cart, simulated checkout, and public order lookup. There are **no customer accounts**, **no confirmation emails**, and **no payment gateway**. Checkout confirms the order immediately after a successful `POST /api/v1/checkout`.
+
+> **Clone honesty:** Page components (home, catalogue, product detail, cart, checkout, order confirmation) and the backend APIs are on `main`. A **fresh clone of `main` does not yet provide the complete shopping journey**: `frontend/src/app/app.routes.ts` still registers only the home route, and the checkout/order HTTP services (`CheckoutService`, `OrderService`, `order.model.ts`) are **not committed**. Until those land, `/products`, `/cart`, `/checkout`, and `/orders/:reference` are not wired in a clean checkout of `main`.
 
 > Technology note: the assignment's restriction list names Python, while its requirements also call for pytest. Python/FastAPI is used on the project owner's decision. See "Decisions" below.
 
@@ -21,28 +23,31 @@ EasyCart/
     proxy.conf.js              dev proxy: /api -> backend
     .env.example               API_PROXY_TARGET
     src/app/
-      core/api/                HTTP data access (HealthService)
-      features/home/           routed page (placeholder home)
+      core/api/                HTTP clients (health, categories, products, cart;
+                               checkout/order services exist locally but are uncommitted)
+      features/                home, catalog, cart, checkout, orders pages
   backend/                     FastAPI app (http://127.0.0.1:8000)
-    .env.example               DATABASE_URL, TEST_DATABASE_URL, pool settings, CORS
+    .env.example               DATABASE_URL, TEST_DATABASE_URL, APP_ENV, CORS, hosts,
+                               rate limits, TRUSTED_PROXY_IPS
     alembic.ini                Alembic config (no database URL stored here)
-    migrations/                Alembic environment and versions/
+    migrations/                Alembic environment and versions/ (0001–0004)
     pyproject.toml             pytest and ruff configuration
     requirements.txt           runtime dependencies (pinned)
     requirements-dev.txt       test and lint dependencies (pinned)
+    scripts/seed_dev_db.py     optional catalogue seed for easycart_db only
     app/
-      main.py                  app factory, CORS, lifespan
+      main.py                  app factory, CORS, TrustedHost, rate-limit middleware
       api/                     routes (HTTP only) and dependency wiring
       schemas/                 Pydantic request/response models
       services/                business logic
       repositories/            database access (queries)
-      models/                  SQLAlchemy ORM models (none yet)
+      models/                  SQLAlchemy ORM (Category, Product, Cart, Order, …)
       db/                      engine + pooling, sessions, declarative base
-      core/                    settings loaded from environment
+      core/                    settings, cart-token helpers, rate limiting
     tests/                     pytest suite (runs against easycart_test_db)
 ```
 
-Layering on the backend: `api (routes)` -> `services` -> `repositories` -> `db`. Routes never touch the database, and services never import FastAPI. Configuration (`core/config.py`), engine and sessions (`db/session.py`) and models (`models/`) are kept in separate modules.
+Layering on the backend: `api (routes)` -> `services` -> `repositories` -> `db`. Routes never touch the database directly. Catalog, cart, checkout, and orders live under `/api/v1`; health stays at `/api/health`. Configuration (`core/config.py`), engine and sessions (`db/session.py`) and models (`models/`) are kept in separate modules.
 
 ## Prerequisites (Windows)
 
@@ -95,6 +100,8 @@ notepad .env
 
 In `backend\.env`, replace `YOUR_MYSQL_USER` and `YOUR_MYSQL_PASSWORD` in both `DATABASE_URL` (database `easycart_db`) and `TEST_DATABASE_URL` (database `easycart_test_db`). If the password contains special characters such as `@ : / # % ?`, URL-encode them (for example `@` becomes `%40`). `.env` is git-ignored, and the application never prints credentials (database URLs are held as secrets and the password is masked in logs).
 
+Copy `backend/.env.example` for the full list of variables: `APP_ENV`, pool settings, `CORS_ORIGINS`, `ALLOWED_HOSTS`, rate limits, and `TRUSTED_PROXY_IPS`. Defaults in the example file are safe for local `development`.
+
 If `Activate.ps1` is blocked by PowerShell's execution policy, run once:
 `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`.
 Or skip activation and call the venv directly, for example `.\.venv\Scripts\python.exe -m pytest`.
@@ -125,13 +132,45 @@ Schema changes are managed by Alembic (the app does not create tables itself). R
 python -m alembic upgrade head        # apply all migrations to easycart_db
 python -m alembic current             # show the current revision
 python -m alembic history             # list migrations
-# Later, when models exist:
 python -m alembic revision --autogenerate -m "describe the change"
 ```
 
 Always run Alembic from inside `backend\` (its config resolves the `app` package relative to the current folder). `python -m alembic ...` is used instead of the `alembic` command because Windows Application Control can block the generated `.exe` launchers in `.venv\Scripts` (see Troubleshooting).
 
 The database URL comes from `DATABASE_URL` in `backend\.env`; it is not stored in `alembic.ini`. The tests apply migrations to `easycart_test_db` automatically.
+
+> Never run `alembic downgrade` or reset against `easycart_db`. Migration up/down tests run only on `easycart_test_db`, through a guarded fixture that refuses any other database.
+
+### Development catalogue seed (optional)
+
+After migrations, populate **`easycart_db` only** with sample categories and products for local browsing. The seeder is idempotent (safe to re-run): it inserts missing rows by slug and never deletes, truncates, or drops tables. It refuses to run against `easycart_test_db` or any other database.
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+python scripts\seed_dev_db.py
+```
+
+Expected result: 5 categories (Electronics, Fashion, Home & Kitchen, Beauty, Accessories) and 20 products with INR prices and public image URLs. Re-running prints skipped counts instead of creating duplicates.
+
+Do not use uncommitted E2E database helpers for local UI work. Those scripts (when present) target `easycart_test_db` only and can wipe that test catalogue.
+
+### Database design
+
+| Revision | Creates |
+| --- | --- |
+| `0001` | Baseline (`alembic_version` only; no shopping tables) |
+| `0002` | `categories`, `products` |
+| `0003` | `carts`, `cart_items` |
+| `0004` | `orders`, `order_items` |
+
+- **Relationships:** `categories 1-N products`; `carts 1-N cart_items N-1 products`; `orders 1-N order_items N-1 products`. Carts and orders are independent of each other (no foreign key): the cart is deleted after checkout and the order survives.
+- **Money:** `DECIMAL(10,2)` unit prices and `DECIMAL(12,2)` order totals, never float. A single currency (INR); no tax or shipping.
+- **Order history:** `order_items` stores `product_name` and `unit_price` as snapshots taken at purchase time, so later product edits never change past orders.
+- **Guest cart:** the browser holds a random token (`secrets.token_urlsafe(32)`); the database stores only its SHA-256 hash (`carts.token_hash`), so a database leak does not expose usable cart tokens.
+- **Order statuses:** the database CHECK allows `pending`, `confirmed`, `shipped`, and `cancelled`. **Checkout currently writes `confirmed` only.** There is no shipping or cancellation service.
+- **Stock integrity:** `CHECK (stock_quantity >= 0)` is the last line of defence. **Checkout** runs in one transaction: row locks (`SELECT ... FOR UPDATE`, products locked in id order) and a guarded `UPDATE ... WHERE stock_quantity >= :qty`. Tests cover concurrent buyers so stock cannot go negative from oversell.
+- **Foreign keys:** products referenced by carts or orders cannot be deleted (`RESTRICT`; use `is_active = 0` to retire a product). Cart items and order items cascade from their parent cart or order.
 
 ## 4. Backend: run
 
@@ -142,9 +181,130 @@ python -m uvicorn app.main:app --reload --port 8000
 ```
 
 - Health check: <http://127.0.0.1:8000/api/health> runs `SELECT 1` against MySQL and returns `{"status":"ok","database":"ok","version":"0.1.0","environment":"development"}`. If MySQL is unreachable it returns HTTP 503 with `"status":"degraded"` (no connection details are exposed).
-- Interactive API docs: <http://127.0.0.1:8000/docs>
+- Interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are available when `APP_ENV` is `development` or `test`. They are **disabled** for every other value (including `production`, `staging`, and unknown envs).
+- `CORS_ORIGINS` / `ALLOWED_HOSTS`: only `development` and `test` may use local defaults and omit a strict allowlist. Every other `APP_ENV` requires non-empty, non-wildcard allowlists (fail-closed). `TrustedHostMiddleware` uses `ALLOWED_HOSTS` (defaults to `localhost,127.0.0.1,testserver` when unset in development/test only). TLS should terminate at the reverse proxy; list the public hostnames clients send in `Host`.
+- CORS allows methods `GET`, `POST`, `PATCH`, `DELETE` and request header **`X-Cart-Token`** (also exposed on cart-create responses). There is no `PUT` route.
 
-Connection pooling (SQLAlchemy QueuePool) is configurable in `.env`: `DATABASE_POOL_SIZE` (5), `DATABASE_MAX_OVERFLOW` (10), `DATABASE_POOL_TIMEOUT` (30 s) and `DATABASE_POOL_RECYCLE` (1800 s). Connections are health-checked before use (`pool_pre_ping`) so a restarted MySQL service or dropped idle connection is replaced transparently.
+### Catalog API
+
+Read-only catalog endpoints live under `/api/v1`. Only **active** categories and products are returned. Product prices are JSON strings (Decimal), never floats.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/v1/categories` | Active categories, ordered by name |
+| `GET` | `/api/v1/products` | Active products (newest first), with filters and pagination |
+| `GET` | `/api/v1/products/{slug}` | One active product by slug (404 if missing or inactive) |
+
+**`GET /api/v1/products` query parameters:**
+
+| Param | Default | Notes |
+| --- | --- | --- |
+| `category` | — | Filter by category **slug**. Unknown or inactive slug → empty page (`items: []`, `total: 0`) |
+| `q` | — | Case-insensitive name search (substring). Blank/whitespace is ignored |
+| `page` | `1` | 1-based page number (`>= 1`) |
+| `page_size` | `12` | Items per page (`1`–`50`) |
+
+Example:
+
+```http
+GET /api/v1/categories
+GET /api/v1/products?category=electronics&q=phone&page=1&page_size=12
+GET /api/v1/products/pixel-phone
+```
+
+Product list/detail payloads include a nested category summary (`id`, `name`, `slug`). List responses use `{ "items", "page", "page_size", "total" }`.
+
+### Guest Cart API
+
+Server-side guest carts under `/api/v1/cart`. The browser holds a raw token; MySQL stores only its SHA-256 hash (`carts.token_hash`).
+
+**Authentication:** send header `X-Cart-Token: <raw token>` on cart (and checkout) requests. The raw token is returned **only** when a new cart is created (`201` body field `token`, also echoed as response header `X-Cart-Token`).
+
+| Method | Path | Token | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/cart` | optional | No token → create cart (`201` + token). Valid token → return existing cart (`200`). Invalid/expired → `404` |
+| `GET` | `/api/v1/cart` | required | Read cart and items (read-only; does not extend expiry) |
+| `POST` | `/api/v1/cart/items` | required | Add a product or increase quantity. Body: `{ "product_id", "quantity" }` (`quantity` default `1`, max `999`) |
+| `PATCH` | `/api/v1/cart/items/{product_id}` | required | Set absolute quantity. Body: `{ "quantity" }` (`>= 1`) |
+| `DELETE` | `/api/v1/cart/items/{product_id}` | required | Remove one line |
+| `DELETE` | `/api/v1/cart` | required | Clear all items; keep the cart and token |
+
+**Money:** `unit_price`, `line_total` and `total_amount` are computed on the server with `Decimal` (JSON strings). Clients never submit prices or totals.
+
+**Stock:** quantity after add/set must be `<= product.stock_quantity` or the API returns `409`. Inactive/missing products return `404`. Cart checks do not reserve stock; checkout remains the hard integrity gate.
+
+**Concurrency:** mutating requests lock the cart row with `SELECT … FOR UPDATE` (and the product row when checking stock), then commit explicitly in the cart service.
+
+**Expiry (30 days):** a cart whose `updated_at` is older than 30 days is treated as invalid (`401` on GET/mutations, `404` on `POST /cart` with that token). Item mutations refresh `updated_at`. GET does not. Abandoned carts can be purged later with:
+
+```sql
+DELETE FROM carts
+WHERE updated_at < UTC_TIMESTAMP() - INTERVAL 30 DAY;
+```
+
+(`cart_items` cascade from `carts`. Index `ix_carts_updated_at` supports this. Do not run destructive purge against an unexpected database.)
+
+Example:
+
+```http
+POST /api/v1/cart
+POST /api/v1/cart/items
+X-Cart-Token: <token>
+Content-Type: application/json
+
+{"product_id": 12, "quantity": 2}
+
+GET /api/v1/cart
+X-Cart-Token: <token>
+```
+
+### Checkout and Orders API
+
+**Simulated checkout:** no payment gateway, no card collection, no charge. All money is computed on the server with `Decimal`. Clients never submit prices or totals. A successful checkout creates the order as **`confirmed` immediately**. No email is sent.
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/checkout` | `X-Cart-Token` required | Place order from the guest cart (`201`) |
+| `GET` | `/api/v1/orders/{reference}` | none | Public confirmation payload (`200`); unknown → `404`. Omits customer/shipping PII (email, phone, name, address). Checkout `201` still returns the full order including PII. |
+
+**Checkout body:** customer name/email (required), optional phone, and shipping address fields. No `price` / `total` fields.
+
+**Behaviour:**
+
+1. Lock the cart (`SELECT … FOR UPDATE`), then lock cart products in **ascending product id** order.
+2. Re-check active product + active category and stock under those locks.
+3. Create order with status **`confirmed`** and a random public `reference` from `secrets` (e.g. `EC-A1B2C3D4E5`). Sequential database IDs are not used as public order numbers and are omitted from API responses.
+4. Snapshot `product_name` and `unit_price` into `order_items`.
+5. Deduct stock with guarded `UPDATE … WHERE stock_quantity >= :qty`.
+6. **Delete the cart row** (items cascade) only after the above succeed.
+7. **One commit** at the end; any failure rolls the entire transaction back.
+
+**Duplicate / timeout note:** locking the cart serialises double-submit. After success the cart is gone, so a retry with the same token returns `401`. If the client times out after the server already committed, the order still exists — look it up by the `reference` from the first successful response (there is no Idempotency-Key store in this assignment).
+
+**Errors:** `401` missing/invalid token; `409` empty cart, unavailable product, or insufficient stock; `422` validation; `404` unknown order reference; `429` rate limit on cart create, checkout, or order lookup (`{"detail":"Rate limit exceeded. Try again shortly."}` + `Retry-After`).
+
+**Rate limits (per client IP, rolling 60s, defaults):** order lookup 30/min, cart create (`POST /cart`) 20/min, checkout 10/min. Catalogue and health are not rate-limited. Client IP is `request.client.host` unless the peer is listed in `TRUSTED_PROXY_IPS`, in which case a proxy-**overwritten** `X-Real-IP` is used. `X-Forwarded-For` is ignored. Untrusted peers cannot spoof identity via `X-Real-IP`.
+
+Example:
+
+```http
+POST /api/v1/checkout
+X-Cart-Token: <token>
+Content-Type: application/json
+
+{
+  "customer_name": "Asha Rao",
+  "customer_email": "asha@example.com",
+  "shipping_address_line1": "12 MG Road",
+  "shipping_city": "Bengaluru",
+  "shipping_postal_code": "560001",
+  "shipping_country": "India"
+}
+
+GET /api/v1/orders/EC-A1B2C3D4E5
+```
+
+Connection pooling (SQLAlchemy QueuePool) is configurable in `.env`: `DATABASE_POOL_SIZE` (5), `DATABASE_MAX_OVERFLOW` (10), `DATABASE_POOL_TIMEOUT` (30 s) and `DATABASE_POOL_RECYCLE` (1800 s). Connections are health-checked before use (`pool_pre_ping`) so a restarted MySQL service or dropped idle connection is replaced transparently. Session connections set `time_zone = '+00:00'` so `created_at` / `updated_at` are stored as naive UTC.
 
 ## 5. Backend: test and lint
 
@@ -167,9 +327,15 @@ npm start               # http://localhost:4200
 
 The dev server proxies `/api/*` to the backend (default `http://127.0.0.1:8000`). To change the target, copy `frontend\.env.example` to `frontend\.env` and edit `API_PROXY_TARGET`.
 
-The home page shows "Backend: online" when the API is reachable and "Backend: offline" otherwise.
+**Intended customer journey** (guest only; no login):
 
-**If your Node.js is older than 24.15**, the Angular CLI will refuse to run. Preferably upgrade Node. As a workaround you can run any frontend command through a newer Node without installing it, for example:
+Home → Catalogue (`/products`) → Product detail → Add to cart → Cart → Checkout → Order confirmation (`/orders/{reference}`). Refreshing the confirmation URL reloads the public order. Checkout does not collect cards and does not send email; the UI asks the shopper to save the order reference.
+
+**On a fresh clone of `main` today**, only `/` is registered in committed `app.routes.ts`. Catalogue/cart/checkout/confirmation **page files** are on `main`, but routing and checkout/order API clients are still uncommitted, so that journey is not available until those files are committed.
+
+The home page shows categories and latest arrivals when the catalog API is up, and an error banner if the API is down.
+
+**If your Node.js is older than 24.15**, the Angular CLI will refuse to run. Preferably upgrade Node. As a workaround you can run frontend commands through a newer Node without installing it, for example:
 
 ```powershell
 npx -p node@24 npm start
@@ -184,9 +350,11 @@ npm test -- --no-watch
 npm run build           # output in frontend\dist (git-ignored)
 ```
 
+Playwright browser E2E is **optional and not committed**. Do **not** treat `npm run e2e` as a supported step for a fresh clone.
+
 ## 7. Running both together
 
-Make sure the MySQL service is running, then use two PowerShell windows: start the backend first (step 4), then the frontend (step 6). Each also runs on its own: the frontend shows "Backend: offline" if the API is down, and the backend never depends on the frontend.
+Make sure the MySQL service is running, then use two PowerShell windows: start the backend first (step 4), then the frontend (step 6). After `alembic upgrade head`, optionally run `python scripts\seed_dev_db.py` so the catalogue is not empty. Each app also runs on its own: the frontend shows an API error if the backend is down, and the backend never depends on the frontend.
 
 ## Git
 
@@ -203,13 +371,15 @@ The repository is on the `main` branch. `.gitignore` excludes `.env` files (but 
 - **`Unknown database 'easycart_db'`:** create the databases (step 1).
 - **`Can't connect to MySQL server on '127.0.0.1'`:** start the service: `Start-Service MySQL84` (name may differ; check `Get-Service MySQL*`) from an elevated PowerShell.
 - **`Refusing to run tests ...`:** `TEST_DATABASE_URL` must point to `easycart_test_db`, not the development database.
-- **First `ng serve` crashes with a Rust "memory allocation failed" message:** it was seen once on the first start; starting it again worked.
+- **`429 Rate limit exceeded`:** cart create, checkout, and public order lookup are limited per client IP. Wait for `Retry-After`, or raise the `RATE_LIMIT_*` values in local `.env` for development only.
+- **First `ng serve` crashes with a Rust "memory allocation failed" message:** it was seen once on the first start; starting it again worked. Avoid running Angular unit tests, production build, and Playwright at the same time on a low-memory machine.
 - **Port already in use:** change the port (`uvicorn ... --port 8001` and set `API_PROXY_TARGET` in `frontend\.env`).
 
 ## Decisions
 
 - Python, FastAPI, SQLAlchemy and pytest are used even though the assignment's restriction list names Python (the requirements also ask for pytest). Confirm with the assignment owner if needed.
-- The database was moved from SQLite to MySQL 8.4 in Phase 1. The SQLite file held no data and there were no migrations, so nothing was migrated. SQLite-specific code and ignore rules were removed.
+- The database was moved from SQLite to MySQL 8.4 in Phase 1. The SQLite file held no data and there were no migrations, so nothing was migrated.
 - `cryptography` is installed alongside PyMySQL because MySQL 8's default `caching_sha2_password` authentication needs it.
 - AngularJS (1.x), React, Laravel and Livewire are not used.
+- Checkout is simulated: no payment provider. Public `GET /api/v1/orders/{reference}` omits customer and shipping PII.
 - The frontend mirrors the backend schemas in `frontend/src/app/core/api`.
