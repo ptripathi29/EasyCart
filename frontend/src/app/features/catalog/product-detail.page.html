@@ -1,0 +1,197 @@
+@if (detail(); as state) {
+  @switch (state.status) {
+    @case ('loading') {
+      <section class="detail-page" aria-busy="true">
+        <p class="ec-sr-only" role="status">Loading product…</p>
+        <div class="detail detail--skeleton" aria-hidden="true">
+          <div class="detail__media product-skeleton__media"></div>
+          <div class="detail__copy ec-stack">
+            <div class="product-skeleton__line product-skeleton__line--xs"></div>
+            <div class="product-skeleton__line product-skeleton__line--title"></div>
+            <div class="product-skeleton__line product-skeleton__line--short"></div>
+            <div class="product-skeleton__line"></div>
+            <div class="product-skeleton__line"></div>
+            <div class="product-skeleton__panel"></div>
+          </div>
+        </div>
+      </section>
+    }
+    @case ('notfound') {
+      <section class="detail-state ec-stack" aria-labelledby="missing-heading">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a routerLink="/">Home</a>
+          <span class="breadcrumb__sep" aria-hidden="true">/</span>
+          <a routerLink="/products">Products</a>
+          <span class="breadcrumb__sep" aria-hidden="true">/</span>
+          <span aria-current="page">Not found</span>
+        </nav>
+        <h1 id="missing-heading">Product not found</h1>
+        <p class="ec-muted">
+          {{ state.message }}. It may be unavailable or the link may be incorrect.
+        </p>
+        <a routerLink="/products" class="ec-btn ec-btn--primary">Browse products</a>
+      </section>
+    }
+    @case ('error') {
+      <section class="detail-state ec-stack" aria-labelledby="error-heading">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a routerLink="/">Home</a>
+          <span class="breadcrumb__sep" aria-hidden="true">/</span>
+          <a routerLink="/products">Products</a>
+        </nav>
+        <h1 id="error-heading">Could not load this product</h1>
+        <p class="ec-banner ec-banner--error" role="alert">{{ state.message }}</p>
+        <a routerLink="/products" class="ec-btn ec-btn--secondary">Back to products</a>
+      </section>
+    }
+    @case ('ok') {
+      <article class="detail-page" aria-labelledby="product-name">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a routerLink="/">Home</a>
+          <span class="breadcrumb__sep" aria-hidden="true">/</span>
+          <a routerLink="/products">Products</a>
+          <span class="breadcrumb__sep" aria-hidden="true">/</span>
+          <a
+            [routerLink]="['/products']"
+            [queryParams]="{ category: state.product.category.slug }"
+          >
+            {{ state.product.category.name }}
+          </a>
+          <span class="breadcrumb__sep" aria-hidden="true">/</span>
+          <span aria-current="page">{{ state.product.name }}</span>
+        </nav>
+
+        <div class="detail">
+          <div class="detail__media">
+            <img
+              [src]="imageSrc(state.product)"
+              [alt]="state.product.name"
+              width="800"
+              height="800"
+              (error)="onImageError()"
+            />
+          </div>
+
+          <div class="detail__buy">
+            <div class="detail__copy ec-stack">
+              <p class="detail__category">
+                <a
+                  [routerLink]="['/products']"
+                  [queryParams]="{ category: state.product.category.slug }"
+                >
+                  {{ state.product.category.name }}
+                </a>
+              </p>
+              <h1 id="product-name">{{ state.product.name }}</h1>
+              <p class="detail__price ec-price">{{ formatInr(state.product.price) }}</p>
+
+              <p
+                class="detail__stock"
+                [class.detail__stock--out]="state.product.stock_quantity <= 0"
+              >
+                @if (state.product.stock_quantity > 0) {
+                  In stock · {{ state.product.stock_quantity }} available
+                } @else {
+                  Out of stock
+                }
+              </p>
+
+              @if (state.product.description) {
+                <div class="detail__description">
+                  <h2>About this product</h2>
+                  <p>{{ state.product.description }}</p>
+                </div>
+              }
+
+              @if (state.product.stock_quantity > 0) {
+                <div class="detail__cart ec-stack">
+                  <div
+                    class="qty"
+                    role="group"
+                    [attr.aria-label]="'Quantity for ' + state.product.name"
+                  >
+                    <button
+                      type="button"
+                      class="ec-btn ec-btn--secondary qty__btn"
+                      [disabled]="adding() || quantity() <= 1"
+                      [attr.aria-label]="'Decrease quantity of ' + state.product.name"
+                      (click)="decreaseQuantity()"
+                    >
+                      −
+                    </button>
+                    <label class="ec-sr-only" for="detail-qty">Quantity</label>
+                    <input
+                      id="detail-qty"
+                      class="qty__input"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      [attr.max]="maxQuantity(state.product)"
+                      [value]="quantity()"
+                      [disabled]="adding()"
+                      (change)="onQuantityInput($event, state.product)"
+                    />
+                    <button
+                      type="button"
+                      class="ec-btn ec-btn--secondary qty__btn"
+                      [disabled]="adding() || quantity() >= maxQuantity(state.product)"
+                      [attr.aria-label]="'Increase quantity of ' + state.product.name"
+                      (click)="increaseQuantity(state.product)"
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="ec-btn ec-btn--primary detail__add"
+                    [disabled]="!canAdd(state.product)"
+                    [attr.aria-busy]="adding()"
+                    (click)="addToCart(state.product)"
+                  >
+                    {{ adding() ? 'Adding…' : 'Add to cart' }}
+                  </button>
+
+                  @if (addSuccess(); as successText) {
+                    <p class="ec-banner ec-banner--success" role="status">
+                      {{ successText }}
+                      <a routerLink="/cart">View cart</a>
+                    </p>
+                  }
+                  @if (addError(); as errorText) {
+                    <p class="ec-banner ec-banner--error" role="alert">{{ errorText }}</p>
+                  }
+                </div>
+              } @else {
+                <p class="ec-banner ec-banner--warning" role="status">
+                  This product is out of stock and cannot be added to the cart.
+                </p>
+              }
+
+              <div class="ec-cluster detail__links">
+                <a routerLink="/products" class="ec-btn ec-btn--secondary">Back to products</a>
+                <a routerLink="/cart" class="ec-btn ec-btn--ghost">View cart</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        @if (related(); as relatedState) {
+          @if (relatedState.status === 'ok' && relatedState.items.length > 0) {
+            <section class="related" aria-labelledby="related-heading">
+              <div class="related__head">
+                <h2 id="related-heading">More from {{ state.product.category.name }}</h2>
+                <p class="ec-muted">Other picks in this category.</p>
+              </div>
+              <div class="related__grid">
+                @for (item of relatedState.items; track item.id) {
+                  <app-product-card [product]="item" />
+                }
+              </div>
+            </section>
+          }
+        }
+      </article>
+    }
+  }
+}
