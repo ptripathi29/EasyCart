@@ -1,0 +1,257 @@
+<section class="cart-page" aria-labelledby="cart-heading">
+  <header class="cart-page__header">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a routerLink="/">Home</a>
+      <span class="breadcrumb__sep" aria-hidden="true">/</span>
+      <span aria-current="page">Cart</span>
+    </nav>
+    <h1 id="cart-heading">Your cart</h1>
+    <p class="cart-page__lede ec-muted">
+      Quantities and totals come from the server — prices are never trusted from the browser.
+    </p>
+  </header>
+
+  @if (notice(); as sessionNote) {
+    <div class="ec-banner ec-banner--warning" role="status">
+      <p>{{ sessionNote }}</p>
+      @if (showSessionExpiryHint()) {
+        <p class="ec-muted">
+          If items disappeared after a refresh, your guest cart session likely expired — add them
+          again from the catalogue.
+        </p>
+      }
+      <button type="button" class="ec-btn ec-btn--ghost" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  @if (error(); as errorText) {
+    @if (cart()) {
+      <div class="ec-banner ec-banner--error" role="alert">
+        <p>{{ errorText }}</p>
+        <p class="ec-muted">
+          We couldn’t complete that update. Check the message above, then try again or continue
+          shopping.
+        </p>
+        <button type="button" class="ec-btn ec-btn--ghost" (click)="dismissError()">Dismiss</button>
+      </div>
+    }
+  }
+
+  @if (isInitialLoading()) {
+    <div class="cart-layout" aria-busy="true">
+      <p class="ec-sr-only" role="status">Loading your cart…</p>
+      <ul class="cart-lines" aria-hidden="true">
+        @for (slot of skeletonSlots; track slot) {
+          <li class="cart-line cart-line--skeleton">
+            <div class="skeleton-block skeleton-block--media"></div>
+            <div class="cart-line__body">
+              <div class="skeleton-block skeleton-block--line"></div>
+              <div class="skeleton-block skeleton-block--line skeleton-block--short"></div>
+              <div class="skeleton-block skeleton-block--line skeleton-block--mid"></div>
+            </div>
+          </li>
+        }
+      </ul>
+      <aside class="cart-summary" aria-hidden="true">
+        <div class="skeleton-block skeleton-block--line skeleton-block--title"></div>
+        <div class="skeleton-block skeleton-block--line"></div>
+        <div class="skeleton-block skeleton-block--line skeleton-block--short"></div>
+        <div class="skeleton-block skeleton-block--panel"></div>
+      </aside>
+    </div>
+  } @else if (loadFailed()) {
+    <div class="cart-load-error ec-stack" role="alert">
+      <h2>Could not load your cart</h2>
+      <p class="ec-banner ec-banner--error">{{ error() }}</p>
+      <p class="ec-muted">
+        We couldn’t complete that update. Your cart may still be on the server — try again, or keep
+        browsing and return later.
+      </p>
+      <div class="ec-cluster">
+        <button
+          type="button"
+          class="ec-btn ec-btn--primary"
+          [disabled]="loading()"
+          (click)="retryLoad()"
+        >
+          {{ loading() ? 'Retrying…' : 'Retry' }}
+        </button>
+        <a routerLink="/products" class="ec-btn ec-btn--secondary">Continue shopping</a>
+      </div>
+    </div>
+  } @else if (isEmptyCart()) {
+    <div class="cart-empty ec-stack" role="status">
+      <h2>Your cart is empty</h2>
+      <p class="ec-muted">
+        Nothing here yet. Browse the catalogue, add something you like, then come back to review
+        quantities before checkout.
+      </p>
+      <a routerLink="/products" class="ec-btn ec-btn--primary">Continue shopping</a>
+    </div>
+  } @else if (cart(); as currentCart) {
+    @if (hasUnavailable()) {
+      <div class="ec-banner ec-banner--warning" role="status">
+        <p>
+          One or more items are unavailable or over stock. Remove them before you can proceed to
+          checkout.
+        </p>
+      </div>
+    }
+
+    <div class="cart-layout">
+      <ul class="cart-lines">
+        @for (item of currentCart.items; track item.product_id) {
+          <li
+            class="cart-line"
+            [class.cart-line--unavailable]="!item.product.is_available"
+          >
+            <a class="cart-line__media" [routerLink]="['/products', item.product.slug]">
+              <img
+                [src]="imageSrc(item.product)"
+                [alt]="item.product.name"
+                width="120"
+                height="120"
+                (error)="onImageError(item.product.id)"
+              />
+            </a>
+
+            <div class="cart-line__body">
+              <div class="cart-line__top">
+                <div>
+                  <a class="cart-line__name" [routerLink]="['/products', item.product.slug]">
+                    {{ item.product.name }}
+                  </a>
+                  <p
+                    class="cart-line__availability"
+                    [class.is-unavailable]="!item.product.is_available"
+                  >
+                    @if (item.product.is_available) {
+                      Available · {{ item.product.stock_quantity }} in stock
+                    } @else {
+                      Unavailable — remove this item to continue to checkout
+                    }
+                  </p>
+                </div>
+                <p class="cart-line__total ec-price">{{ formatInr(item.line_total) }}</p>
+              </div>
+
+              <div class="cart-line__meta">
+                <p class="ec-muted cart-line__unit">
+                  {{ formatInr(item.unit_price) }} each
+                </p>
+
+                <div class="qty" role="group" [attr.aria-label]="'Quantity for ' + item.product.name">
+                  <button
+                    type="button"
+                    class="ec-btn ec-btn--secondary qty__btn"
+                    [disabled]="isLineBusy(item.product_id)"
+                    [attr.aria-label]="'Decrease quantity of ' + item.product.name"
+                    (click)="decrease(item.product_id, item.quantity)"
+                  >
+                    −
+                  </button>
+                  <span class="qty__value" aria-live="polite">{{ item.quantity }}</span>
+                  <button
+                    type="button"
+                    class="ec-btn ec-btn--secondary qty__btn"
+                    [disabled]="
+                      isLineBusy(item.product_id) ||
+                      item.quantity >= item.product.stock_quantity
+                    "
+                    [attr.aria-label]="'Increase quantity of ' + item.product.name"
+                    (click)="
+                      increase(item.product_id, item.quantity, item.product.stock_quantity)
+                    "
+                  >
+                    +
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  class="ec-btn ec-btn--ghost"
+                  [disabled]="isLineBusy(item.product_id)"
+                  [attr.aria-label]="'Remove ' + item.product.name + ' from cart'"
+                  (click)="remove(item.product_id)"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <aside class="cart-summary" aria-label="Cart summary">
+        <h2>Summary</h2>
+        <dl class="cart-summary__rows">
+          <div>
+            <dt>Items</dt>
+            <dd>{{ currentCart.total_quantity }}</dd>
+          </div>
+          <div class="cart-summary__total">
+            <dt>Total</dt>
+            <dd class="ec-price">{{ formatInr(currentCart.total_amount) }}</dd>
+          </div>
+        </dl>
+        <p class="ec-muted cart-summary__currency">Currency: {{ currentCart.currency }}</p>
+
+        <div class="ec-stack">
+          @if (canCheckout()) {
+            <a routerLink="/checkout" class="ec-btn ec-btn--primary">Proceed to checkout</a>
+          } @else {
+            <button
+              type="button"
+              class="ec-btn ec-btn--primary"
+              disabled
+              aria-disabled="true"
+            >
+              Proceed to checkout
+            </button>
+            @if (hasUnavailable()) {
+              <p class="cart-summary__hint ec-muted">
+                Remove unavailable items to unlock checkout.
+              </p>
+            } @else if (showUpdatingCheckoutHint()) {
+              <p class="cart-summary__hint ec-muted" role="status">Updating cart…</p>
+            }
+          }
+          <a routerLink="/products" class="ec-btn ec-btn--secondary">Continue shopping</a>
+
+          @if (clearConfirmOpen()) {
+            <div class="clear-confirm ec-banner ec-banner--warning" role="group" aria-label="Confirm clear cart">
+              <p>Clear all items from your cart? This cannot be undone.</p>
+              <div class="ec-cluster">
+                <button
+                  type="button"
+                  class="ec-btn ec-btn--danger"
+                  [disabled]="clearing() || loading()"
+                  (click)="confirmClear()"
+                >
+                  {{ clearing() ? 'Clearing…' : 'Yes, clear cart' }}
+                </button>
+                <button
+                  type="button"
+                  class="ec-btn ec-btn--secondary"
+                  [disabled]="clearing()"
+                  (click)="cancelClear()"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          } @else {
+            <button
+              type="button"
+              class="ec-btn ec-btn--ghost"
+              [disabled]="clearing() || loading()"
+              (click)="requestClear()"
+            >
+              Clear cart
+            </button>
+          }
+        </div>
+      </aside>
+    </div>
+  }
+</section>
