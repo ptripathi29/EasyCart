@@ -19,6 +19,36 @@ def test_cors_origins_are_split_and_trimmed() -> None:
     assert settings.cors_origins_list == ["http://a.test", "http://b.test"]
 
 
+def test_app_env_is_normalized_and_docs_flag_follows_allowlist() -> None:
+    assert make_settings(app_env=" Development ").app_env == "development"
+    assert make_settings(app_env="development").docs_enabled is True
+    assert make_settings(app_env="test").docs_enabled is True
+    production = make_settings(
+        app_env="production",
+        cors_origins="https://shop.example",
+        allowed_hosts="shop.example.com",
+    )
+    assert production.docs_enabled is False
+    assert production.is_production is True
+    assert production.is_relaxed_environment is False
+
+
+def test_rate_limits_must_be_at_least_one() -> None:
+    with pytest.raises(ValidationError) as zero:
+        make_settings(rate_limit_checkout_per_minute=0)
+    assert "rate limits must be >= 1" in str(zero.value)
+
+    with pytest.raises(ValidationError) as negative:
+        make_settings(rate_limit_cart_create_per_minute=-1)
+    assert "rate limits must be >= 1" in str(negative.value)
+
+    with pytest.raises(ValidationError):
+        make_settings(rate_limit_order_lookup_per_minute=0)
+
+    ok = make_settings(rate_limit_checkout_per_minute=1)
+    assert ok.rate_limit_checkout_per_minute == 1
+
+
 def test_settings_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", DEV_URL)
     monkeypatch.setenv("APP_ENV", "test")
