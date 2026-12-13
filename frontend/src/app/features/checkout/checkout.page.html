@@ -1,0 +1,320 @@
+<section class="checkout-page" aria-labelledby="checkout-heading">
+  <header class="checkout-page__header">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a routerLink="/">Home</a>
+      <span class="breadcrumb__sep" aria-hidden="true">/</span>
+      <a routerLink="/cart">Cart</a>
+      <span class="breadcrumb__sep" aria-hidden="true">/</span>
+      <span aria-current="page">Checkout</span>
+    </nav>
+    <h1 id="checkout-heading">Checkout</h1>
+    <p class="checkout-page__lede ec-muted">
+      Shipping details only — order totals come from the server and cannot be changed here.
+    </p>
+  </header>
+
+  @if (tokenMissing()) {
+    <div class="ec-banner ec-banner--warning" role="status">
+      <p>Your cart session is missing. Return to the cart to start again.</p>
+      <a routerLink="/cart" class="ec-btn ec-btn--secondary">Back to cart</a>
+    </div>
+  } @else if (isInitialLoading()) {
+    <div class="checkout-layout" aria-busy="true">
+      <p class="ec-sr-only" role="status">Loading your cart…</p>
+      <div class="checkout-form checkout-form--skeleton" aria-hidden="true">
+        <div class="skeleton-block skeleton-block--title"></div>
+        @for (slot of skeletonSlots; track slot) {
+          <div class="skeleton-block skeleton-block--line"></div>
+        }
+        <div class="skeleton-block skeleton-block--panel"></div>
+      </div>
+      <aside class="checkout-summary checkout-summary--skeleton" aria-hidden="true">
+        <div class="skeleton-block skeleton-block--title"></div>
+        <div class="skeleton-block skeleton-block--line"></div>
+        <div class="skeleton-block skeleton-block--line skeleton-block--mid"></div>
+        <div class="skeleton-block skeleton-block--line skeleton-block--short"></div>
+        <div class="skeleton-block skeleton-block--panel"></div>
+      </aside>
+    </div>
+  } @else if (loadFailed()) {
+    <div class="checkout-load-error ec-stack" role="alert">
+      <h2>Could not load your cart</h2>
+      <p class="ec-banner ec-banner--error">{{ cartError() }}</p>
+      <p class="ec-muted">
+        We couldn’t load your cart for checkout. Try again, or go back to the cart and return when
+        ready.
+      </p>
+      <div class="ec-cluster">
+        <button
+          type="button"
+          class="ec-btn ec-btn--primary"
+          [disabled]="loadingCart()"
+          (click)="retryLoad()"
+        >
+          {{ loadingCart() ? 'Retrying…' : 'Retry' }}
+        </button>
+        <a routerLink="/cart" class="ec-btn ec-btn--secondary">Back to cart</a>
+      </div>
+    </div>
+  } @else if (isEmptyCart()) {
+    <div class="checkout-empty ec-stack" role="status">
+      <h2>Nothing to check out</h2>
+      <p class="ec-muted">Add items to your cart before placing an order.</p>
+      <div class="ec-cluster">
+        <a routerLink="/cart" class="ec-btn ec-btn--secondary">View cart</a>
+        <a routerLink="/products" class="ec-btn ec-btn--primary">Continue shopping</a>
+      </div>
+    </div>
+  } @else {
+    <div class="checkout-sim-note" role="note">
+      <p>
+        <strong>Simulated checkout.</strong>
+        No card details are collected and no real payment gateway is integrated. Your order is
+        confirmed immediately after successful placement.
+      </p>
+    </div>
+
+    @if (hasUnavailable()) {
+      <div class="ec-banner ec-banner--warning" role="status">
+        <p>
+          One or more items in your cart are no longer available. Remove or replace them before
+          placing the order.
+        </p>
+        <a routerLink="/cart" class="ec-btn ec-btn--secondary">Review cart</a>
+      </div>
+    }
+
+    <div class="checkout-layout">
+      <form class="checkout-form ec-stack" [formGroup]="form" novalidate (ngSubmit)="submit()">
+        <fieldset class="checkout-fieldset">
+          <legend>Customer</legend>
+          <div class="checkout-fields">
+            <div class="checkout-fields__pair">
+              <label class="checkout-field" for="customer_name">
+                <span class="checkout-field__name">Full name</span>
+                <input
+                  id="customer_name"
+                  class="ec-input"
+                  [class.ec-input--invalid]="!!fieldError('customer_name')"
+                  type="text"
+                  autocomplete="name"
+                  formControlName="customer_name"
+                  [attr.aria-invalid]="!!fieldError('customer_name')"
+                  [attr.aria-describedby]="fieldError('customer_name') ? 'err-customer_name' : null"
+                />
+                @if (fieldError('customer_name'); as msg) {
+                  <p id="err-customer_name" class="ec-field-error" role="alert">{{ msg }}</p>
+                }
+              </label>
+
+              <label class="checkout-field" for="customer_email">
+                <span class="checkout-field__name">Email</span>
+                <input
+                  id="customer_email"
+                  class="ec-input"
+                  [class.ec-input--invalid]="!!fieldError('customer_email')"
+                  type="email"
+                  autocomplete="email"
+                  formControlName="customer_email"
+                  [attr.aria-invalid]="!!fieldError('customer_email')"
+                  [attr.aria-describedby]="fieldError('customer_email') ? 'err-customer_email' : null"
+                />
+                @if (fieldError('customer_email'); as msg) {
+                  <p id="err-customer_email" class="ec-field-error" role="alert">{{ msg }}</p>
+                }
+              </label>
+            </div>
+
+            <label class="checkout-field" for="customer_phone">
+              <span class="checkout-field__name">
+                Mobile Number
+                <span class="ec-muted">(Optional)</span>
+              </span>
+              <input
+                id="customer_phone"
+                class="ec-input"
+                type="tel"
+                autocomplete="tel"
+                formControlName="customer_phone"
+              />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="checkout-fieldset">
+          <legend>Shipping address</legend>
+          <div class="checkout-fields">
+            <label class="checkout-field" for="shipping_address_line1">
+              <span class="checkout-field__name">Address line 1</span>
+              <input
+                id="shipping_address_line1"
+                class="ec-input"
+                [class.ec-input--invalid]="!!fieldError('shipping_address_line1')"
+                type="text"
+                autocomplete="address-line1"
+                formControlName="shipping_address_line1"
+                [attr.aria-invalid]="!!fieldError('shipping_address_line1')"
+                [attr.aria-describedby]="
+                  fieldError('shipping_address_line1') ? 'err-shipping_address_line1' : null
+                "
+              />
+              @if (fieldError('shipping_address_line1'); as msg) {
+                <p id="err-shipping_address_line1" class="ec-field-error" role="alert">{{ msg }}</p>
+              }
+            </label>
+
+            <label class="checkout-field" for="shipping_address_line2">
+              <span class="checkout-field__name">
+                Address line 2
+                <span class="ec-muted">(Optional)</span>
+              </span>
+              <input
+                id="shipping_address_line2"
+                class="ec-input"
+                type="text"
+                autocomplete="address-line2"
+                formControlName="shipping_address_line2"
+              />
+            </label>
+
+            <div class="checkout-fields__pair">
+              <label class="checkout-field" for="shipping_city">
+                <span class="checkout-field__name">City</span>
+                <input
+                  id="shipping_city"
+                  class="ec-input"
+                  [class.ec-input--invalid]="!!fieldError('shipping_city')"
+                  type="text"
+                  autocomplete="address-level2"
+                  formControlName="shipping_city"
+                  [attr.aria-invalid]="!!fieldError('shipping_city')"
+                  [attr.aria-describedby]="fieldError('shipping_city') ? 'err-shipping_city' : null"
+                />
+                @if (fieldError('shipping_city'); as msg) {
+                  <p id="err-shipping_city" class="ec-field-error" role="alert">{{ msg }}</p>
+                }
+              </label>
+
+              <label class="checkout-field" for="shipping_state">
+                <span class="checkout-field__name">
+                  State
+                  <span class="ec-muted">(Optional)</span>
+                </span>
+                <input
+                  id="shipping_state"
+                  class="ec-input"
+                  type="text"
+                  autocomplete="address-level1"
+                  formControlName="shipping_state"
+                />
+              </label>
+            </div>
+
+            <div class="checkout-fields__pair">
+              <label class="checkout-field" for="shipping_postal_code">
+                <span class="checkout-field__name">Postal code</span>
+                <input
+                  id="shipping_postal_code"
+                  class="ec-input"
+                  [class.ec-input--invalid]="!!fieldError('shipping_postal_code')"
+                  type="text"
+                  autocomplete="postal-code"
+                  formControlName="shipping_postal_code"
+                  [attr.aria-invalid]="!!fieldError('shipping_postal_code')"
+                  [attr.aria-describedby]="
+                    fieldError('shipping_postal_code') ? 'err-shipping_postal_code' : null
+                  "
+                />
+                @if (fieldError('shipping_postal_code'); as msg) {
+                  <p id="err-shipping_postal_code" class="ec-field-error" role="alert">{{ msg }}</p>
+                }
+              </label>
+
+              <label class="checkout-field" for="shipping_country">
+                <span class="checkout-field__name">Country</span>
+                <input
+                  id="shipping_country"
+                  class="ec-input"
+                  [class.ec-input--invalid]="!!fieldError('shipping_country')"
+                  type="text"
+                  autocomplete="country-name"
+                  formControlName="shipping_country"
+                  [attr.aria-invalid]="!!fieldError('shipping_country')"
+                  [attr.aria-describedby]="
+                    fieldError('shipping_country') ? 'err-shipping_country' : null
+                  "
+                />
+                @if (fieldError('shipping_country'); as msg) {
+                  <p id="err-shipping_country" class="ec-field-error" role="alert">{{ msg }}</p>
+                }
+              </label>
+            </div>
+          </div>
+        </fieldset>
+
+        @if (submitError(); as errorText) {
+          <div class="ec-banner ec-banner--error" role="alert">
+            <p>{{ errorText }}</p>
+            @if (showReviewCartHint()) {
+              <a routerLink="/cart" class="ec-btn ec-btn--secondary">Review cart</a>
+            }
+          </div>
+        }
+
+        <div class="checkout-actions ec-cluster">
+          <button
+            type="submit"
+            class="ec-btn ec-btn--primary"
+            [disabled]="!canSubmit() || submitting()"
+            [attr.aria-busy]="submitting()"
+          >
+            {{ submitting() ? 'Placing order…' : 'Place order' }}
+          </button>
+          <a routerLink="/cart" class="ec-btn ec-btn--ghost">Review cart</a>
+        </div>
+      </form>
+
+      <aside class="checkout-summary" aria-label="Order summary">
+        <h2>Order summary</h2>
+        <ul class="checkout-summary__lines">
+          @for (item of cart()!.items; track item.product_id) {
+            <li
+              class="checkout-summary__line"
+              [class.checkout-summary__line--unavailable]="!item.product.is_available"
+            >
+              <div>
+                <p class="checkout-summary__name">{{ item.product.name }}</p>
+                <p class="ec-muted">
+                  {{ item.quantity }} × {{ formatInr(item.unit_price) }}
+                </p>
+                @if (!item.product.is_available) {
+                  <p class="checkout-summary__availability">Unavailable</p>
+                }
+              </div>
+              <p class="ec-price">{{ formatInr(item.line_total) }}</p>
+            </li>
+          }
+        </ul>
+        <dl class="checkout-summary__total">
+          <div>
+            <dt>Items</dt>
+            <dd>{{ cart()!.total_quantity }}</dd>
+          </div>
+          <div>
+            <dt>Total</dt>
+            <dd class="ec-price">{{ formatInr(cart()!.total_amount) }}</dd>
+          </div>
+        </dl>
+        <p class="ec-muted checkout-summary__note">Currency: {{ cart()!.currency }}</p>
+        <p class="ec-muted checkout-summary__hint">
+          Totals are calculated on the server from your cart.
+        </p>
+        @if (hasUnavailable()) {
+          <a routerLink="/cart" class="ec-btn ec-btn--secondary checkout-summary__review"
+            >Review cart</a
+          >
+        }
+      </aside>
+    </div>
+  }
+</section>
