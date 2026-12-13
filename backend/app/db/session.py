@@ -12,11 +12,13 @@ def build_engine(url: str, settings: Settings) -> Engine:
 
     - pool_pre_ping: transparently replaces connections MySQL has dropped.
     - pool_recycle: retires connections before the server's wait_timeout closes them.
+    - init_command: every connection uses UTC, so created_at/updated_at defaults are UTC.
     SQLAlchemy masks the password when rendering the URL (repr, logs), so it stays out of output.
     """
     return create_engine(
         url,
         echo=settings.database_echo,
+        connect_args={"init_command": "SET time_zone = '+00:00'"},
         pool_size=settings.database_pool_size,
         max_overflow=settings.database_max_overflow,
         pool_timeout=settings.database_pool_timeout,
