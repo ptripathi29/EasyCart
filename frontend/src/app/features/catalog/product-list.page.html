@@ -1,0 +1,228 @@
+<section class="list-page" aria-labelledby="products-heading">
+  <header class="list-page__header">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a routerLink="/">Home</a>
+      <span class="breadcrumb__sep" aria-hidden="true">/</span>
+      <span aria-current="page">Products</span>
+      @if (activeCategoryName(); as categoryName) {
+        <span class="breadcrumb__sep" aria-hidden="true">/</span>
+        <span>{{ categoryName }}</span>
+      }
+    </nav>
+    <h1 id="products-heading">Products</h1>
+    <p class="list-page__lede ec-muted">
+      Browse the catalogue by category or search by name. Filters stay in the URL so you can share
+      what you find.
+    </p>
+  </header>
+
+  <div class="list-layout">
+    <div class="filters-shell">
+      <button
+        type="button"
+        class="ec-btn ec-btn--secondary filters-toggle"
+        [attr.aria-expanded]="filtersOpen()"
+        aria-controls="catalogue-filters"
+        (click)="toggleFilters()"
+      >
+        {{ filtersOpen() ? 'Hide filters' : 'Show filters' }}
+      </button>
+
+      <aside
+        id="catalogue-filters"
+        class="filters"
+        [class.filters--open]="filtersOpen()"
+        aria-label="Product filters"
+      >
+        <h2 class="filters__title">Categories</h2>
+
+        @if (categoriesState(); as cats) {
+          @if (cats.status === 'loading') {
+            <p class="filters__status ec-muted" role="status">Loading categories…</p>
+          }
+          @if (cats.status === 'error') {
+            <p class="ec-banner ec-banner--warning filters__status" role="status">
+              {{ cats.message }} You can still search all products.
+            </p>
+          }
+        }
+
+        <ul class="filters__list">
+          <li>
+            <button
+              type="button"
+              class="filter-btn"
+              [class.is-active]="!queryValue().category"
+              (click)="selectCategory(null)"
+            >
+              All products
+            </button>
+          </li>
+          @for (category of categories(); track category.id) {
+            <li>
+              <button
+                type="button"
+                class="filter-btn"
+                [class.is-active]="queryValue().category === category.slug"
+                (click)="selectCategory(category.slug)"
+              >
+                {{ category.name }}
+              </button>
+            </li>
+          }
+        </ul>
+      </aside>
+    </div>
+
+    <div class="list-main ec-stack">
+      <form class="search-bar" (ngSubmit)="applySearch()" role="search">
+        <label class="ec-label search-bar__field" for="product-search">
+          Search products
+          <input
+            id="product-search"
+            class="ec-input"
+            name="q"
+            type="search"
+            autocomplete="off"
+            [ngModel]="searchDraft()"
+            (ngModelChange)="searchDraft.set($event)"
+            placeholder="Search by name"
+          />
+        </label>
+        <div class="ec-cluster search-bar__actions">
+          <button type="submit" class="ec-btn ec-btn--primary">Search</button>
+          @if (queryValue().q) {
+            <button type="button" class="ec-btn ec-btn--secondary" (click)="clearSearch()">
+              Clear
+            </button>
+          }
+        </div>
+      </form>
+
+      @if (queryValue().category || queryValue().q) {
+        <div class="active-filters">
+          <p class="active-filters__text ec-muted">
+            Showing
+            @if (activeCategoryName(); as categoryName) {
+              category <strong>{{ categoryName }}</strong>
+            }
+            @if (queryValue().category && queryValue().q) {
+              ,
+            }
+            @if (queryValue().q) {
+              search <strong>“{{ queryValue().q }}”</strong>
+            }
+          </p>
+          <button type="button" class="ec-btn ec-btn--ghost active-filters__reset" (click)="resetFilters()">
+            Reset filters
+          </button>
+        </div>
+      }
+
+      @if (listing(); as state) {
+        @switch (state.status) {
+          @case ('loading') {
+            <p class="ec-sr-only" role="status">Loading products…</p>
+            <div class="product-grid" aria-hidden="true">
+              @for (slot of skeletonSlots; track slot) {
+                <div class="product-skeleton">
+                  <div class="product-skeleton__media"></div>
+                  <div class="product-skeleton__line"></div>
+                  <div class="product-skeleton__line product-skeleton__line--short"></div>
+                </div>
+              }
+            </div>
+          }
+          @case ('error') {
+            <div class="ec-banner ec-banner--error" role="alert">
+              <p>{{ state.message }}</p>
+              <p class="ec-muted">Check your connection, then try again or clear filters.</p>
+              <button type="button" class="ec-btn ec-btn--secondary" (click)="resetFilters()">
+                Reset filters
+              </button>
+            </div>
+          }
+          @case ('ok') {
+            @if (state.data.items.length === 0) {
+              <div class="ec-banner empty-state" role="status">
+                <p>
+                  No products matched
+                  @if (activeCategoryName() || queryValue().q) {
+                    these filters
+                  } @else {
+                    the catalogue yet
+                  }.
+                </p>
+                <p class="ec-muted">Try another category, a shorter search, or reset and browse everything.</p>
+                <button type="button" class="ec-btn ec-btn--secondary" (click)="resetFilters()">
+                  Reset filters
+                </button>
+              </div>
+            } @else {
+              @if (resultRange(); as range) {
+                <p class="result-count ec-muted">
+                  Showing
+                  <strong>{{ range.from }}–{{ range.to }}</strong>
+                  of
+                  <strong>{{ range.total }}</strong>
+                  product{{ range.total === 1 ? '' : 's' }}
+                </p>
+              }
+
+              <div class="product-grid">
+                @for (product of state.data.items; track product.id) {
+                  <app-product-card [product]="product" />
+                }
+              </div>
+
+              @if (totalPages() > 1) {
+                <nav class="pagination" aria-label="Product pages">
+                  <button
+                    type="button"
+                    class="ec-btn ec-btn--secondary"
+                    [disabled]="state.data.page <= 1"
+                    (click)="goToPage(state.data.page - 1)"
+                  >
+                    Previous
+                  </button>
+
+                  <ul class="pagination__pages">
+                    @for (page of visiblePages(); track page; let i = $index) {
+                      @if (i > 0 && page - visiblePages()[i - 1] > 1) {
+                        <li class="pagination__ellipsis" aria-hidden="true">…</li>
+                      }
+                      <li>
+                        <button
+                          type="button"
+                          class="pagination__page"
+                          [class.is-active]="page === state.data.page"
+                          [attr.aria-current]="page === state.data.page ? 'page' : null"
+                          (click)="goToPage(page)"
+                        >
+                          <span class="ec-sr-only">Page </span>{{ page }}
+                        </button>
+                      </li>
+                    }
+                  </ul>
+
+                  <p class="pagination__status">
+                    Page {{ state.data.page }} of {{ totalPages() }}
+                  </p>
+
+                  <button
+                    type="button"
+                    class="ec-btn ec-btn--secondary"
+                    [disabled]="state.data.page >= totalPages()"
+                    (click)="goToPage(state.data.page + 1)"
+                  >
+                    Next
+                  </button>
+                </nav>
+              }
+            }
+          }
+        }
+      }
+    </div>
+  </div>
+</section>
