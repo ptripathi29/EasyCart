@@ -1,7 +1,66 @@
+<a class="skip-link" href="#main-content">Skip to content</a>
+
 <header class="app-header">
-  <span class="brand">EasyCart</span>
+  <div class="ec-container app-header__inner">
+    <a routerLink="/" class="brand" (click)="closeMenu()" aria-label="EasyCart home">
+      <span class="brand__mark" aria-hidden="true">EC</span>
+      <span class="brand__name">EasyCart</span>
+    </a>
+
+    <button
+      type="button"
+      class="ec-btn ec-btn--ghost menu-toggle"
+      [attr.aria-expanded]="menuOpen()"
+      aria-controls="primary-nav"
+      (click)="toggleMenu()"
+    >
+      <span class="ec-sr-only">Menu</span>
+      <span aria-hidden="true">{{ menuOpen() ? 'Close' : 'Menu' }}</span>
+    </button>
+
+    <nav
+      id="primary-nav"
+      class="primary-nav"
+      [class.primary-nav--open]="menuOpen()"
+      aria-label="Primary"
+    >
+      <a
+        routerLink="/"
+        routerLinkActive="is-active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        class="primary-nav__link"
+        (click)="closeMenu()"
+      >
+        Home
+      </a>
+      <a
+        routerLink="/products"
+        routerLinkActive="is-active"
+        class="primary-nav__link"
+        (click)="closeMenu()"
+      >
+        Products
+      </a>
+      <a
+        routerLink="/cart"
+        routerLinkActive="is-active"
+        class="primary-nav__link primary-nav__link--cart"
+        (click)="closeMenu()"
+        [attr.aria-label]="
+          cartCount() > 0 ? 'Cart, ' + cartCount() + ' items' : 'Cart, empty'
+        "
+      >
+        Cart
+        @if (cartCount() > 0) {
+          <span class="cart-badge" aria-hidden="true">{{ cartCount() }}</span>
+        }
+      </a>
+    </nav>
+  </div>
 </header>
 
-<main class="app-main">
-  <router-outlet />
+<main id="main-content" class="app-main">
+  <div class="ec-container">
+    <router-outlet />
+  </div>
 </main>

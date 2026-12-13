@@ -1,0 +1,66 @@
+<article class="product-card">
+  <a
+    class="product-card__link"
+    [routerLink]="['/products', product().slug]"
+    [attr.aria-label]="product().name + ', ' + formatInr(product().price)"
+  >
+    <div class="product-card__media">
+      @if (imageUrl(product()); as src) {
+        <img
+          [src]="src"
+          [alt]="product().name"
+          loading="lazy"
+          width="640"
+          height="800"
+          (error)="onImageError()"
+        />
+      } @else {
+        <div class="product-card__placeholder" aria-hidden="true">
+          <span>{{ product().name.charAt(0) }}</span>
+        </div>
+      }
+      @if (product().stock_quantity <= 0) {
+        <span class="product-card__badge">Out of stock</span>
+      }
+    </div>
+
+    <div class="product-card__body">
+      <p class="product-card__category">{{ product().category.name }}</p>
+      <h3 class="product-card__name">{{ product().name }}</h3>
+      <p class="product-card__price ec-price">{{ formatInr(product().price) }}</p>
+    </div>
+  </a>
+
+  <div class="product-card__actions">
+    @if (product().stock_quantity > 0) {
+      <button
+        type="button"
+        class="ec-btn ec-btn--secondary product-card__add"
+        [disabled]="!canQuickAdd(product())"
+        (click)="quickAdd($event, product())"
+      >
+        @if (adding()) {
+          Adding…
+        } @else if (feedback() === 'added') {
+          Added
+        } @else {
+          Add to cart
+        }
+      </button>
+    } @else {
+      <a class="ec-btn ec-btn--ghost product-card__add" [routerLink]="['/products', product().slug]">
+        View details
+      </a>
+    }
+
+    @if (feedbackMessage(); as message) {
+      <p
+        class="product-card__feedback"
+        [class.product-card__feedback--error]="feedback() === 'error'"
+        role="status"
+      >
+        {{ message }}
+      </p>
+    }
+  </div>
+</article>

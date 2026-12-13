@@ -1,18 +1,86 @@
-<section class="home">
-  <h1>Welcome to EasyCart</h1>
-  <p>The storefront is under construction.</p>
-
-  <p class="status" data-testid="backend-status" [attr.data-state]="backendState()">
-    @switch (backendState()) {
-      @case ('checking') {
-        Checking backend...
-      }
-      @case ('online') {
-        Backend: online
-      }
-      @case ('offline') {
-        Backend: offline
-      }
-    }
-  </p>
+<section class="hero" aria-labelledby="hero-heading">
+  <div class="hero__media" aria-hidden="true">
+    <img
+      [src]="heroImage"
+      alt=""
+      width="1600"
+      height="1067"
+      fetchpriority="high"
+    />
+  </div>
+  <div class="hero__scrim" aria-hidden="true"></div>
+  <div class="hero__copy">
+    <p class="hero__brand">EasyCart</p>
+    <h1 id="hero-heading">Shop everyday essentials with clarity.</h1>
+    <p class="hero__lede">
+      Curated categories, honest INR pricing, and stock you can trust — ready when you are.
+    </p>
+    <a routerLink="/products" class="ec-btn ec-btn--primary hero__cta">Shop now</a>
+  </div>
 </section>
+
+@if (catalog(); as state) {
+  @switch (state.status) {
+    @case ('loading') {
+      <p class="ec-muted home-status" role="status">Loading featured products…</p>
+    }
+    @case ('error') {
+      <p class="ec-banner ec-banner--error home-status" role="alert">{{ state.message }}</p>
+    }
+    @case ('ok') {
+      @if (state.categories.length > 0) {
+        <section class="home-section" aria-labelledby="categories-heading">
+          <div class="section-head">
+            <div>
+              <h2 id="categories-heading">Shop by category</h2>
+              <p class="ec-muted">Jump straight into what you need.</p>
+            </div>
+          </div>
+          <ul class="category-grid">
+            @for (category of state.categories; track category.id) {
+              <li>
+                <a
+                  class="category-tile"
+                  [routerLink]="['/products']"
+                  [queryParams]="{ category: category.slug }"
+                >
+                  <span class="category-tile__media" aria-hidden="true">
+                    @if (imageForCategory(category.slug); as src) {
+                      <img [src]="src" [alt]="" loading="lazy" width="640" height="480" />
+                    } @else {
+                      <span class="category-tile__fallback">{{ category.name.charAt(0) }}</span>
+                    }
+                  </span>
+                  <span class="category-tile__label">
+                    <span class="category-tile__name">{{ category.name }}</span>
+                    <span class="category-tile__hint">Browse</span>
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <section class="home-section" aria-labelledby="featured-heading">
+        <div class="section-head">
+          <div>
+            <h2 id="featured-heading">Latest arrivals</h2>
+            <p class="ec-muted">Fresh picks from the catalogue.</p>
+          </div>
+          <a routerLink="/products" class="section-link">View all products</a>
+        </div>
+
+        @if (state.products.length === 0) {
+          <p class="ec-banner">No products are available yet. Check back soon.</p>
+        } @else {
+          <div class="product-grid">
+            @for (product of state.products; track product.id) {
+              <app-product-card [product]="product" />
+            }
+          </div>
+        }
+      </section>
+    }
+  }
+}
