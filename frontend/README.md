@@ -1,59 +1,50 @@
-# Frontend
+# EasyCart frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.1.
+Angular storefront for EasyCart. Pages live in `src/app/features/`. Routes are registered in `src/app/app.routes.ts`:
 
-## Development server
+| Path | Page |
+| --- | --- |
+| `/` | Home |
+| `/products` | Catalogue |
+| `/products/:slug` | Product detail |
+| `/cart` | Cart |
+| `/checkout` | Checkout |
+| `/orders/:reference` | Order confirmation |
 
-To start a local development server, run:
+HTTP calls use relative `/api/...` paths (`src/app/core/api/`). There is no production API host setting.
 
-```bash
-ng serve
+## Local development
+
+Requires Node.js 24.15 or newer. From this directory:
+
+```powershell
+npm install
+npm start
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+`npm start` runs `ng serve` at <http://localhost:4200>. `proxy.conf.js` forwards `/api` to `API_PROXY_TARGET`, or to `http://127.0.0.1:8000` when that variable is unset. Copy `.env.example` to `.env` only to change the proxy target. `.env` is gitignored.
 
-## Code scaffolding
+If the installed Node is older than 24.15:
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
+```powershell
+npx -p node@24 npm start
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## Unit tests and production build
 
-```bash
-ng generate --help
+```powershell
+npm test -- --no-watch
+npm run build
 ```
 
-## Building
+`npm test` runs the Vitest unit tests. `npm run build` runs `ng build`. The default configuration in `angular.json` is production. Output is `dist/frontend/browser` (gitignored).
 
-To build the project run:
+## Browser end-to-end tests
 
-```bash
-ng build
+```powershell
+npm run e2e
+npm run e2e:headed
+npm run e2e:report
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+These scripts run Playwright (`playwright test`), the same suite in a visible browser, and the HTML report. The suite, ports, and database safeguards are documented in the repository root `README.md`. Do not point the tests at the development database.

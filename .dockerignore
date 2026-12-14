@@ -1,0 +1,47 @@
+# Version control
+.git/
+
+# Secrets. backend/.env is matched by **/.env
+.env
+**/.env
+.env.*
+**/.env.*
+
+# Python virtual environments, including nested ones
+.venv/
+**/.venv/
+venv/
+**/venv/
+
+# Python caches
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+
+# Frontend dependencies and build output (the image builds these itself)
+frontend/node_modules/
+**/node_modules/
+frontend/dist/
+**/dist/
+
+# Playwright output
+frontend/playwright-report/
+**/playwright-report/
+frontend/test-results/
+**/test-results/
+
+# Local logs, caches, and temporary files
+**/.pytest_cache/
+**/.ruff_cache/
+**/.angular/
+**/out-tsc/
+**/htmlcov/
+**/.coverage
+**/coverage/
+**/*.log
+**/npm-debug.log*
+**/.DS_Store
+**/Thumbs.db
+**/*.tmp
+**/*.temp

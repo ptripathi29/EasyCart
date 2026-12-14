@@ -5,11 +5,11 @@ A small e-commerce application built for a technical assignment.
 - **Frontend:** Angular (latest stable, standalone components and signals), in `frontend/`
 - **Backend:** Python FastAPI + SQLAlchemy 2.x + PyMySQL, with Alembic migrations, in `backend/`
 - **Database:** MySQL 8.4 (`easycart_db` for development, `easycart_test_db` for automated tests)
-- **Tests:** pytest (backend) and Angular unit tests with Vitest (frontend). Playwright browser E2E is **optional and not yet committed** — it is not a required clone step.
+- **Tests:** pytest (backend), Angular unit tests with Vitest (frontend), and Playwright browser E2E in `frontend/e2e/`.
 
 > **Status:** Guest storefront plus REST APIs for catalogue, cart, simulated checkout, and public order lookup. There are **no customer accounts**, **no confirmation emails**, and **no payment gateway**. Checkout confirms the order immediately after a successful `POST /api/v1/checkout`.
 
-> **Clone honesty:** Page components (home, catalogue, product detail, cart, checkout, order confirmation) and the backend APIs are on `main`. A **fresh clone of `main` does not yet provide the complete shopping journey**: `frontend/src/app/app.routes.ts` still registers only the home route, and the checkout/order HTTP services (`CheckoutService`, `OrderService`, `order.model.ts`) are **not committed**. Until those land, `/products`, `/cart`, `/checkout`, and `/orders/:reference` are not wired in a clean checkout of `main`.
+> **Current routes:** `frontend/src/app/app.routes.ts` registers `/` (home), `/products`, `/products/:slug`, `/cart`, `/checkout`, and `/orders/:reference`. Unknown paths show a not-found page. The checkout and order HTTP clients live in `frontend/src/app/core/api/`.
 
 > Technology note: the assignment's restriction list names Python, while its requirements also call for pytest. Python/FastAPI is used on the project owner's decision. See "Decisions" below.
 
@@ -18,13 +18,19 @@ A small e-commerce application built for a technical assignment.
 ```
 EasyCart/
   README.md
+  docs/AI_DEVELOPMENT_LOG.md
+  docs/SECURITY_REVIEW.md
+  Dockerfile                   Railway image: Angular build, FastAPI, Caddy
+  Caddyfile                    public proxy: site + /api
+  start.sh                     migrate, then Uvicorn and Caddy
+  .dockerignore
   .gitignore
   frontend/                    Angular app (http://localhost:4200)
     proxy.conf.js              dev proxy: /api -> backend
     .env.example               API_PROXY_TARGET
     src/app/
-      core/api/                HTTP clients (health, categories, products, cart;
-                               checkout/order services exist locally but are uncommitted)
+      core/api/                HTTP clients (health, categories, products, cart,
+                               checkout, orders)
       features/                home, catalog, cart, checkout, orders pages
   backend/                     FastAPI app (http://127.0.0.1:8000)
     .env.example               DATABASE_URL, TEST_DATABASE_URL, APP_ENV, CORS, hosts,
@@ -153,7 +159,9 @@ python scripts\seed_dev_db.py
 
 Expected result: 5 categories (Electronics, Fashion, Home & Kitchen, Beauty, Accessories) and 20 products with INR prices and public image URLs. Re-running prints skipped counts instead of creating duplicates.
 
-Do not use uncommitted E2E database helpers for local UI work. Those scripts (when present) target `easycart_test_db` only and can wipe that test catalogue.
+`scripts/seed_dev_db.py` is for the local development database only. It refuses every database name except `easycart_db`. Do not point it at a production or Railway database. A fresh production database needs its own reviewed catalogue load. That process is not included in `start.sh`.
+
+Playwright helpers under `backend/scripts/e2e_db.py` target `easycart_test_db` only and wipe that test catalogue. Do not use them for local UI work or production.
 
 ### Database design
 
@@ -327,11 +335,11 @@ npm start               # http://localhost:4200
 
 The dev server proxies `/api/*` to the backend (default `http://127.0.0.1:8000`). To change the target, copy `frontend\.env.example` to `frontend\.env` and edit `API_PROXY_TARGET`.
 
-**Intended customer journey** (guest only; no login):
+**Customer journey** (guest only; no login):
 
-Home → Catalogue (`/products`) → Product detail → Add to cart → Cart → Checkout → Order confirmation (`/orders/{reference}`). Refreshing the confirmation URL reloads the public order. Checkout does not collect cards and does not send email; the UI asks the shopper to save the order reference.
+Home (`/`) → Catalogue (`/products`) → Product detail (`/products/:slug`) → Add to cart → Cart (`/cart`) → Checkout (`/checkout`) → Order confirmation (`/orders/:reference`). Refreshing the confirmation URL reloads the public order. Checkout does not collect cards and does not send email; the UI asks the shopper to save the order reference.
 
-**On a fresh clone of `main` today**, only `/` is registered in committed `app.routes.ts`. Catalogue/cart/checkout/confirmation **page files** are on `main`, but routing and checkout/order API clients are still uncommitted, so that journey is not available until those files are committed.
+The browser calls relative `/api/...` paths. In local development, `frontend/proxy.conf.js` forwards those paths to FastAPI. A production build has no API host setting, so the public site and the API must share one origin.
 
 The home page shows categories and latest arrivals when the catalog API is up, and an error banner if the API is down.
 
@@ -347,14 +355,58 @@ npx -p node@24 npm test -- --no-watch
 ```powershell
 cd frontend
 npm test -- --no-watch
-npm run build           # output in frontend\dist (git-ignored)
+npm run build           # writes frontend\dist\frontend\browser (git-ignored)
 ```
 
-Playwright browser E2E is **optional and not committed**. Do **not** treat `npm run e2e` as a supported step for a fresh clone.
+`npm test` runs the Angular unit tests (Vitest). `npm run build` is the production build. Its default configuration is `production` in `frontend/angular.json`.
+
+### Playwright end-to-end tests
+
+From `frontend`, with MySQL running and `backend\.env` defining `TEST_DATABASE_URL` for database `easycart_test_db` (a different database from `DATABASE_URL`):
+
+```powershell
+cd frontend
+npm run e2e             # playwright test
+npm run e2e:headed      # same suite with a visible browser
+npm run e2e:report      # open the last HTML report
+```
+
+`frontend/playwright.config.ts` starts two local servers and does not reuse servers that are already running:
+
+- FastAPI through `backend/scripts/run_e2e_api.py` on `127.0.0.1:8001`
+- `ng serve` on `127.0.0.1:4201`, with `API_PROXY_TARGET` pointed at that API
+
+The API starter and `backend/scripts/e2e_db.py` both refuse to run unless `TEST_DATABASE_URL` names exactly `easycart_test_db` and that name is not the database named by `DATABASE_URL`. Global setup migrates and seeds only that test database. The seed deletes carts, orders, products, and categories in `easycart_test_db` before inserting the E2E catalogue.
+
+The suite has 17 tests in `frontend/e2e/` (`catalogue.spec.ts`, `cart.spec.ts`, `checkout.spec.ts`, `errors.spec.ts`, and `journey.recording.spec.ts`). One worker runs them in Google Chrome. The latest local HTML report, written to `frontend/playwright-report/`, showed **17 passed, 0 failed, 0 skipped**. That number is the result of that run of this suite. It does not mean every possible shopping case has been covered. The HTML report and videos under `frontend/test-results/` are gitignored.
+
+On this machine the config expects `backend\.venv\Scripts\python.exe` and system Google Chrome. A bundled Playwright Chromium download is not the configured browser.
 
 ## 7. Running both together
 
 Make sure the MySQL service is running, then use two PowerShell windows: start the backend first (step 4), then the frontend (step 6). After `alembic upgrade head`, optionally run `python scripts\seed_dev_db.py` so the catalogue is not empty. Each app also runs on its own: the frontend shows an API error if the backend is down, and the backend never depends on the frontend.
+
+## 8. Railway deployment (not yet verified)
+
+The repository contains a Docker setup for one Railway web service. No deployment has been completed, and this image has not been proven on Railway.
+
+`Dockerfile` builds the Angular app with Node 24.15.0 (`npm run build`) and a Python 3.12 runtime. The runtime installs `backend/requirements.txt`, copies the FastAPI app and Alembic migrations, and includes Caddy. `Caddyfile` listens on Railway's `PORT`. It serves `dist/frontend/browser` and falls back to `index.html` for client routes. It forwards `/api/*` to Uvicorn on `127.0.0.1:8000`. `start.sh` checks the variables below, runs `python -m alembic upgrade head` from `/app/backend`, then starts Uvicorn without `--reload` and Caddy. It does not seed products.
+
+Set these service variables. Do not use wildcards. `start.sh` exits if `APP_ENV` is `development` or `test`, if `DATABASE_URL` does not start with `mysql+pymysql://`, or if either allowlist contains `*`.
+
+| Variable | Production value |
+| --- | --- |
+| `APP_ENV` | `production` |
+| `DATABASE_URL` | `mysql+pymysql://USER:PASSWORD@HOST:PORT/DATABASE?charset=utf8mb4` |
+| `CORS_ORIGINS` | `https://` plus the public hostname |
+| `ALLOWED_HOSTS` | That hostname, with no scheme |
+| `PORT` | Supplied by Railway |
+
+Railway's generated MySQL URL usually starts with `mysql://`. The application rejects that prefix. URL-encode special characters in the password. Do not commit the URL.
+
+After migrations, the catalogue tables are empty. `scripts/seed_dev_db.py` is not a production loader. Health check path: `/api/health`.
+
+`.dockerignore` keeps `.env` files, virtual environments, `node_modules`, local `dist`, and Playwright output out of the build context. `backend/.env` matches `**/.env`.
 
 ## Git
 
