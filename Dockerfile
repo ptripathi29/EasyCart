@@ -36,6 +36,8 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 COPY backend/alembic.ini /app/backend/alembic.ini
 COPY backend/app /app/backend/app
 COPY backend/migrations /app/backend/migrations
+# Catalogue seeders only. E2E scripts that wipe rows are not copied.
+COPY backend/scripts/seed_dev_db.py backend/scripts/seed_production_catalogue.py /app/backend/scripts/
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY start.sh /app/start.sh
 COPY --from=frontend /src/frontend/dist/frontend/browser /srv/www
