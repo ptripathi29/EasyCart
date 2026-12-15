@@ -35,5 +35,5 @@ There is no webhook endpoint and no signature check in the backend. EasyCart doe
 - The rate limiter does not span multiple API processes. If `TRUSTED_PROXY_IPS` is empty behind Caddy, every visitor can share one proxy IP and one small checkout limit.
 - Guest checkout has no customer accounts. Anyone who learns an order reference can request the public order payload. The raw cart token in the browser is in `localStorage`, not an HttpOnly cookie, even though the hash comment mentions a cookie as the preferred holder.
 - Checkout still returns customer and shipping details to the browser that submitted them. Only the later public lookup hides them.
-- A fresh production database is empty after migrations. The development seeder must not be used as the production catalogue load.
+- `scripts/seed_production_catalogue.py` is the production catalogue loader. It requires `--confirm-production` and `APP_ENV=production`, checks the connected database name, and inserts only missing categories and products. It does not delete or overwrite existing rows. It has been run successfully in production. `scripts/seed_dev_db.py` must not be used on that database.
 - Pytest's guard allows any database name that contains `test` and differs from development. The Playwright scripts are stricter and require the exact name `easycart_test_db`.

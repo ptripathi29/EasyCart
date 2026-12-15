@@ -41,6 +41,8 @@ EasyCart/
     requirements.txt           runtime dependencies (pinned)
     requirements-dev.txt       test and lint dependencies (pinned)
     scripts/seed_dev_db.py     optional catalogue seed for easycart_db only
+    scripts/seed_production_catalogue.py
+                               production catalogue seed; missing rows only
     app/
       main.py                  app factory, CORS, TrustedHost, rate-limit middleware
       api/                     routes (HTTP only) and dependency wiring
@@ -159,7 +161,7 @@ python scripts\seed_dev_db.py
 
 Expected result: 5 categories (Electronics, Fashion, Home & Kitchen, Beauty, Accessories) and 20 products with INR prices and public image URLs. Re-running prints skipped counts instead of creating duplicates.
 
-`scripts/seed_dev_db.py` is for the local development database only. It refuses every database name except `easycart_db`. Do not point it at a production or Railway database. A fresh production database needs its own reviewed catalogue load. That process is not included in `start.sh`.
+`scripts/seed_dev_db.py` is for the local development database only. It refuses every database name except `easycart_db`. Do not point it at a production or Railway database. Production catalogue loading is `scripts/seed_production_catalogue.py`. It requires `--confirm-production` and `APP_ENV=production`, verifies the connected database name, and inserts only missing categories and products. It does not delete or overwrite existing rows. `start.sh` does not run it.
 
 Playwright helpers under `backend/scripts/e2e_db.py` target `easycart_test_db` only and wipe that test catalogue. Do not use them for local UI work or production.
 
@@ -404,7 +406,7 @@ Set these service variables. Do not use wildcards. `start.sh` exits if `APP_ENV`
 
 Railway's generated MySQL URL usually starts with `mysql://`. The application rejects that prefix. URL-encode special characters in the password. Do not commit the URL.
 
-After migrations, the catalogue tables are empty. `scripts/seed_dev_db.py` is not a production loader. Health check path: `/api/health`.
+Migrations do not insert products. `scripts/seed_dev_db.py` is not a production loader. `scripts/seed_production_catalogue.py` is the production catalogue loader: it inserts only missing categories and products, and it has been run successfully against the Railway production database. From `/app/backend` in the service, the command is `python scripts/seed_production_catalogue.py --confirm-production`. Health check path: `/api/health`.
 
 `.dockerignore` keeps `.env` files, virtual environments, `node_modules`, local `dist`, and Playwright output out of the build context. `backend/.env` matches `**/.env`.
 
